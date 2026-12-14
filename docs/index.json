@@ -1,0 +1,6 @@
+/index.json
+  Cache-Control: public, max-age=20, stale-while-revalidate=60
+/results/*
+  Cache-Control: public, max-age=31536000, immutable
+/bumper/*
+  Cache-Control: public, max-age=31536000, immutable
