@@ -56,7 +56,7 @@ def get_pdf(page, form):
                 link = g.replace(" ", "%20")
                 break
         if not link:
-            print("  reply had no PDF link:", len(b), "bytes:", " ".join(html[:300].split()))
+            print("  reply had no PDF link:", page, len(b), "bytes:", " ".join(html[:300].split()))
             return None
         b = http(urljoin(url, link))
     return b if b.startswith(b"%PDF") else None
@@ -103,7 +103,7 @@ def try_slot(idx, d, i):
         return False
     try:
         form = f"val={day_site}&drawtime={quote(SLOTS[i], safe='').replace('%20', '+')}"
-                name = ["MN", "DN", "EN"][i] + d.strftime("%d%m%y") + ".PDF"
+        name = ["MN", "DN", "EN"][i] + d.strftime("%d%m%y") + ".PDF"
         pdf = (get_pdf("getfileresults.php", "filename=" + name)
                or get_pdf("lotteryfile.php", form))
         if not pdf:
@@ -214,4 +214,3 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
-    
