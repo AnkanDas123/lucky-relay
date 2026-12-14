@@ -1,13 +1,12 @@
 name: sync-results
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      wait:
+        description: "Minutes to wait for a draw"
+        default: "0"
   schedule:
-    # UTC (IST = UTC+5:30). Runs start 10 min BEFORE the draw; the script waits
-    # until 1:05 / 6:05 / 8:05 PM IST, then checks (10s -> 5s -> ~2s).
-    - cron: "20 7 * * *"    # 12:50 PM IST  -> 1 PM result
-    - cron: "20 12 * * *"   # 5:50 PM IST   -> 6 PM result
-    - cron: "20 14 * * *"   # 7:50 PM IST   -> 8 PM result
-    # Backups if GitHub skips a run (exit in seconds if result already saved)
+    # GitHub backups, in case the Cloudflare timer fails (UTC)
     - cron: "40 7 * * *"
     - cron: "40 12 * * *"
     - cron: "40 14 * * *"
@@ -21,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 80
     env:
-      WAIT_MINUTES: ${{ (github.event_name == 'schedule' && (github.event.schedule == '20 7 * * *' || github.event.schedule == '20 12 * * *' || github.event.schedule == '20 14 * * *')) && '60' || '0' }}
+      WAIT_MINUTES: ${{ inputs.wait || '0' }}
       CHECK_AFTER_MIN: "5"
     steps:
       - uses: actions/checkout@v4
@@ -41,4 +40,3 @@ jobs:
           git config user.email "bot@users.noreply.github.com"
           git add docs
           git diff --cached --quiet || (git commit -m "results $(date -u +%F-%H%M)" && git pull --rebase && git push)
-          
