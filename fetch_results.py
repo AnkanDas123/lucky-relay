@@ -17,7 +17,7 @@ OUT = "docs"
 SLOTS = ["1:00 PM", "6:00 PM", "8:00 PM"]      # index 0,1,2 (same as the app)
 SLOT_HOURS = [13, 18, 20]
 CHECK_AFTER_MIN = int(os.environ.get("CHECK_AFTER_MIN", "5"))  # start checking at 1:05 / 6:05 / 8:05
-KEEP_DAYS = 45                                   # older folders are deleted
+KEEP_DAYS = 62                                   # older folders are deleted
 TARGET_KB = 120                                  # aim: each page under ~120 KB
 LADDER = [(1100, 60), (1000, 50), (900, 45), (800, 40)]  # (width px, quality)
 GRAY = os.environ.get("GRAY", "0") == "1"        # 0 = full colour (default)
