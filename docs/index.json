@@ -1,6 +1,31 @@
-/index.json
-  Cache-Control: public, max-age=20, stale-while-revalidate=60
-/results/*
-  Cache-Control: public, max-age=31536000, immutable
-/bumper/*
-  Cache-Control: public, max-age=31536000, immutable
+{
+ "draws": {
+  "2026-12-13": {
+   "0": {
+    "pages": 1,
+    "kb": 116
+   },
+   "1": {
+    "pages": 1,
+    "kb": 118
+   },
+   "2": {
+    "pages": 1,
+    "kb": 123
+   }
+  }
+ },
+ "bumper": {
+  "MT051226.PDF": {
+   "title": "PUNJAB STATE DEAR 200 MONTHLY  05-12-2026",
+   "pages": 1,
+   "kb": 155
+  },
+  "DP161126.PDF": {
+   "title": "PUNJAB STATE DEAR DIWALI BUMPER 2026  16-11-2026",
+   "pages": 1,
+   "kb": 153
+  }
+ },
+ "updated": "2026-12-14T13:59:24+05:30"
+}
