@@ -1,7 +1,7 @@
 """Fetch result PDFs ONCE from the source site, shrink them to small WebP
 images, and publish them as static files + docs/index.json for the app.
 Runs on GitHub Actions (free). Already-stored results are never re-fetched."""
-import io, json, os, random, re, shutil, sys, time
+import bisect, io, json, os, random, re, shutil, sys, time
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urljoin, quote
 
@@ -95,41 +95,4 @@ def save_pages(folder, pages):
 
 def try_slot(idx, d, i):
     """Try to fetch one draw. Returns True if newly saved."""
-    day_iso, day_site = d.strftime("%Y-%m-%d"), d.strftime("%d-%m-%Y")
-    if str(i) in idx["draws"].get(day_iso, {}):
-        return False
-    slot_time = d.replace(hour=SLOT_HOURS[i], minute=CHECK_AFTER_MIN, second=0, microsecond=0)
-    if datetime.now(IST) < slot_time:      # never hit the source before check-start time
-        return False
-    try:
-        form = f"val={day_site}&drawtime={quote(SLOTS[i], safe='').replace('%20', '+')}"
-        pdf = get_pdf("lotteryfile.php", form)
-        if not pdf:
-            print("not published yet:", day_iso, SLOTS[i])
-            return False
-        pages = pdf_to_webp(pdf)
-        save_pages(f"{OUT}/results/{day_iso}/{i}", pages)
-        idx["draws"].setdefault(day_iso, {})[str(i)] = {
-            "pages": len(pages), "kb": sum(map(len, pages)) // 1024}
-        print("saved", day_iso, SLOTS[i], len(pages), "pages")
-        return True
-    except Exception as e:
-        print("failed", day_iso, SLOTS[i], e)
-        return False
-
-
-def nearest_slot(now):
-    def gap(i):
-        t = now.replace(hour=SLOT_HOURS[i], minute=0, second=0, microsecond=0)
-        return abs((now - t).total_seconds())
-    return min(range(3), key=gap)
-
-
-def next_delay(elapsed_min):
-    if elapsed_min < 8:
-        return 10
-    if elapsed_min < 10:
-        return 5
-    if elapsed_min < 20:
-        return random.uniform(2.0, 2.5)
-    if elapsed_min
+    day_iso, day_site = d.strftime("%Y-%m-%d"
