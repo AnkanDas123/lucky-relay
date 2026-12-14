@@ -95,4 +95,121 @@ def save_pages(folder, pages):
 
 def try_slot(idx, d, i):
     """Try to fetch one draw. Returns True if newly saved."""
-    day_iso, day_site = d.strftime("%Y-%m-%d"
+    day_iso, day_site = d.strftime("%Y-%m-%d"), d.strftime("%d-%m-%Y")
+    if str(i) in idx["draws"].get(day_iso, {}):
+        return False
+    slot_time = d.replace(hour=SLOT_HOURS[i], minute=CHECK_AFTER_MIN, second=0, microsecond=0)
+    if datetime.now(IST) < slot_time:      # never hit the source before check-start time
+        return False
+    try:
+        form = f"val={day_site}&drawtime={quote(SLOTS[i], safe='').replace('%20', '+')}"
+        pdf = get_pdf("lotteryfile.php", form)
+        if not pdf:
+            print("not published yet:", day_iso, SLOTS[i])
+            return False
+        pages = pdf_to_webp(pdf)
+        save_pages(f"{OUT}/results/{day_iso}/{i}", pages)
+        idx["draws"].setdefault(day_iso, {})[str(i)] = {
+            "pages": len(pages), "kb": sum(map(len, pages)) // 1024}
+        print("saved", day_iso, SLOTS[i], len(pages), "pages")
+        return True
+    except Exception as e:
+        print("failed", day_iso, SLOTS[i], e)
+        return False
+
+
+def nearest_slot(now):
+    def gap(i):
+        t = now.replace(hour=SLOT_HOURS[i], minute=0, second=0, microsecond=0)
+        return abs((now - t).total_seconds())
+    return min(range(3), key=gap)
+
+
+def next_delay(elapsed_min):
+    # minutes since draw: 5-8 -> 10 s | 8-10 -> 5 s | 10-20 -> 2-2.5 s | 20-40 -> 10 s | 40+ -> 30 s
+    k = bisect.bisect_right([8, 10, 20, 40], elapsed_min)
+    return [10, 5, random.uniform(2.0, 2.5), 10, 30][k]
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    idx_path = f"{OUT}/index.json"
+    try:
+        idx = json.load(open(idx_path))
+    except Exception:
+        idx = {}
+    if not isinstance(idx, dict):
+        idx = {}
+    idx.setdefault("draws", {})
+    idx.setdefault("bumper", {})
+    changed = False
+    now = datetime.now(IST)
+    wait = int(os.environ.get("WAIT_MINUTES", "0"))   # >0: poll until found
+
+    if wait:
+        # Started before a draw. No requests until draw time + 5 min, then:
+        #   +5 to +8 min  -> every 10 s
+        #   +8 to +10 min -> every 5 s
+        #   +10 to +20    -> every 2.0-2.5 s
+        # (then it backs off: +20 to +40 every 10 s, later every 30 s,
+        #  so a late result doesn't hammer the source)
+        check_after = float(os.environ.get("CHECK_AFTER_MIN", "5"))
+        i = nearest_slot(now)
+        day_iso = now.strftime("%Y-%m-%d")
+        slot_time = now.replace(hour=SLOT_HOURS[i], minute=0, second=0, microsecond=0)
+        deadline = slot_time + timedelta(minutes=int(os.environ.get("WAIT_AFTER_MIN", "60")))
+        while datetime.now(IST) < deadline:
+            if str(i) in idx["draws"].get(day_iso, {}):
+                break                              # already stored earlier
+            elapsed = (datetime.now(IST) - slot_time).total_seconds() / 60
+            if elapsed < check_after:              # too early: wait, no requests
+                time.sleep(min(20, (check_after - elapsed) * 60))
+                continue
+            if try_slot(idx, datetime.now(IST), i):
+                changed = True
+                break
+            time.sleep(next_delay(elapsed))
+    else:
+        for back in (0, 1):                        # manual / catch-up run
+            d = now - timedelta(days=back)
+            for i in range(3):
+                changed |= try_slot(idx, d, i)
+
+    # Bumper / monthly PDFs: only new ones, max 3 per run
+    if changed or not wait:
+        try:
+            html = http(SITE + "old-result.php").decode("utf-8", "ignore")
+            opts = re.findall(r'(?i)<option\s+value="([^"]+\.pdf)"\s*>\s*([^<]+?)\s*</option>', html)
+            added = 0
+            for fname, title in opts:
+                key = re.sub(r"[^A-Za-z0-9._-]", "_", fname)
+                if key in idx["bumper"] or added >= 3:
+                    continue
+                pdf = get_pdf("lotteryresultdownload.php", "val=" + quote(fname))
+                if not pdf:
+                    continue
+                pages = pdf_to_webp(pdf)
+                save_pages(f"{OUT}/bumper/{key}", pages)
+                idx["bumper"][key] = {"title": title, "pages": len(pages),
+                                      "kb": sum(map(len, pages)) // 1024}
+                added += 1
+                changed = True
+                print("saved bumper", title)
+                time.sleep(2)
+        except Exception as e:
+            print("bumper list failed", e)
+
+    cutoff = (now - timedelta(days=KEEP_DAYS)).strftime("%Y-%m-%d")
+    for day in [d for d in idx["draws"] if d < cutoff]:
+        shutil.rmtree(f"{OUT}/results/{day}", ignore_errors=True)
+        del idx["draws"][day]
+        changed = True
+
+    if changed:
+        idx["updated"] = datetime.now(IST).isoformat(timespec="seconds")
+        json.dump(idx, open(idx_path, "w"), indent=1)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+    
