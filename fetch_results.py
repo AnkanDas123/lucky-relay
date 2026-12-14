@@ -31,7 +31,12 @@ S.headers.update({
 
 
 def http(url, form=None):
-    r = S.post(url, data=form, timeout=40) if form else S.get(url, timeout=40)
+    if form:   # same headers the app sends; without Content-Type the site ignores the form
+        r = S.post(url, data=form, timeout=40, headers={
+            "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+            "Referer": SITE})
+    else:
+        r = S.get(url, timeout=40, headers={"Referer": SITE})
     r.raise_for_status()
     if len(r.content) > 15_000_000:
         raise IOError("too large")
@@ -51,6 +56,7 @@ def get_pdf(page, form):
                 link = g.replace(" ", "%20")
                 break
         if not link:
+            print("  reply had no PDF link:", len(b), "bytes:", " ".join(html[:300].split()))
             return None
         b = http(urljoin(url, link))
     return b if b.startswith(b"%PDF") else None
@@ -126,89 +132,4 @@ def next_delay(elapsed_min):
         return 5
     if elapsed_min < 20:
         return random.uniform(2.0, 2.5)
-    if elapsed_min < 40:
-        return 10
-    return 30
-
-
-def main():
-    os.makedirs(OUT, exist_ok=True)
-    idx_path = f"{OUT}/index.json"
-    try:
-        idx = json.load(open(idx_path))
-    except Exception:
-        idx = {}
-    if not isinstance(idx, dict):
-        idx = {}
-    idx.setdefault("draws", {})
-    idx.setdefault("bumper", {})
-    changed = False
-    now = datetime.now(IST)
-    wait = int(os.environ.get("WAIT_MINUTES", "0"))   # >0: poll until found
-
-    if wait:
-        # Started before a draw. No requests until draw time + 5 min, then:
-        #   +5 to +8 min  -> every 10 s
-        #   +8 to +10 min -> every 5 s
-        #   +10 to +20    -> every 2.0-2.5 s
-        # (then it backs off: +20 to +40 every 10 s, later every 30 s,
-        #  so a late result doesn't hammer the source)
-        check_after = float(os.environ.get("CHECK_AFTER_MIN", "5"))
-        i = nearest_slot(now)
-        day_iso = now.strftime("%Y-%m-%d")
-        slot_time = now.replace(hour=SLOT_HOURS[i], minute=0, second=0, microsecond=0)
-        deadline = slot_time + timedelta(minutes=int(os.environ.get("WAIT_AFTER_MIN", "60")))
-        while datetime.now(IST) < deadline:
-            if str(i) in idx["draws"].get(day_iso, {}):
-                break                              # already stored earlier
-            elapsed = (datetime.now(IST) - slot_time).total_seconds() / 60
-            if elapsed < check_after:              # too early: wait, no requests
-                time.sleep(min(20, (check_after - elapsed) * 60))
-                continue
-            if try_slot(idx, datetime.now(IST), i):
-                changed = True
-                break
-            time.sleep(next_delay(elapsed))
-    else:
-        for back in (0, 1):                        # manual / catch-up run
-            d = now - timedelta(days=back)
-            for i in range(3):
-                changed |= try_slot(idx, d, i)
-
-    # Bumper / monthly PDFs: only new ones, max 3 per run
-    if changed or not wait:
-        try:
-            html = http(SITE + "old-result.php").decode("utf-8", "ignore")
-            opts = re.findall(r'(?i)<option\s+value="([^"]+\.pdf)"\s*>\s*([^<]+?)\s*</option>', html)
-            added = 0
-            for fname, title in opts:
-                key = re.sub(r"[^A-Za-z0-9._-]", "_", fname)
-                if key in idx["bumper"] or added >= 3:
-                    continue
-                pdf = get_pdf("lotteryresultdownload.php", "val=" + quote(fname))
-                if not pdf:
-                    continue
-                pages = pdf_to_webp(pdf)
-                save_pages(f"{OUT}/bumper/{key}", pages)
-                idx["bumper"][key] = {"title": title, "pages": len(pages),
-                                      "kb": sum(map(len, pages)) // 1024}
-                added += 1
-                changed = True
-                print("saved bumper", title)
-                time.sleep(2)
-        except Exception as e:
-            print("bumper list failed", e)
-
-    cutoff = (now - timedelta(days=KEEP_DAYS)).strftime("%Y-%m-%d")
-    for day in [d for d in idx["draws"] if d < cutoff]:
-        shutil.rmtree(f"{OUT}/results/{day}", ignore_errors=True)
-        del idx["draws"][day]
-        changed = True
-
-    if changed:
-        idx["updated"] = datetime.now(IST).isoformat(timespec="seconds")
-        json.dump(idx, open(idx_path, "w"), indent=1)
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+    if elapsed_min
