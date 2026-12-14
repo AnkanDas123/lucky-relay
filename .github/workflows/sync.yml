@@ -31,11 +31,14 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install pymupdf pillow requests
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr
+      - run: pip install pymupdf pillow requests pytesseract
       - run: python fetch_results.py
+      - run: python extract.py
       - name: Commit new results
         run: |
           git config user.name "result-bot"
           git config user.email "bot@users.noreply.github.com"
           git add docs
           git diff --cached --quiet || (git commit -m "results $(date -u +%F-%H%M)" && git pull --rebase && git push)
+          
