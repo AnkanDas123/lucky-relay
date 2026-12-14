@@ -5,7 +5,10 @@ import io, json, os, random, re, shutil, sys, time
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urljoin, quote
 
-import fitz  # PyMuPDF
+try:
+    import pymupdf as fitz  # PyMuPDF (new name)
+except ImportError:
+    import fitz
 import requests
 from PIL import Image
 
@@ -131,7 +134,12 @@ def next_delay(elapsed_min):
 def main():
     os.makedirs(OUT, exist_ok=True)
     idx_path = f"{OUT}/index.json"
-    idx = json.load(open(idx_path)) if os.path.exists(idx_path) else {}
+    try:
+        idx = json.load(open(idx_path))
+    except Exception:
+        idx = {}
+    if not isinstance(idx, dict):
+        idx = {}
     idx.setdefault("draws", {})
     idx.setdefault("bumper", {})
     changed = False
