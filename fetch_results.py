@@ -103,7 +103,9 @@ def try_slot(idx, d, i):
         return False
     try:
         form = f"val={day_site}&drawtime={quote(SLOTS[i], safe='').replace('%20', '+')}"
-        pdf = get_pdf("lotteryfile.php", form)
+                name = ["MN", "DN", "EN"][i] + d.strftime("%d%m%y") + ".PDF"
+        pdf = (get_pdf("getfileresults.php", "filename=" + name)
+               or get_pdf("lotteryfile.php", form))
         if not pdf:
             print("not published yet:", day_iso, SLOTS[i])
             return False
